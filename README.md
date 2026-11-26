@@ -68,26 +68,26 @@ Tambahan: `GET /health` (status + jumlah tiket) dan `GET /docs` (Swagger UI).
 │   └── run-from-ecr.sh      # hapus image lokal, pull dari ECR, jalankan
 └── docs/
     ├── architecture.png/.svg
-    ├── design-brief.pdf
+    ├── laporan-week12.pdf
     ├── DEPLOYMENT.md        # deployment plan langkah demi langkah + daftar screenshot
-    └── evidence/            # screenshot bukti AWS
+    └── bukti-aws/           # screenshot bukti AWS
 ```
 
 ## Bukti AWS (Week 12)
 
 | # | Bukti |
 |---|---|
-| 01 | [AWS Academy lab session active (us-east-1)](docs/evidence/01-aws-academy-lab.png) |
-| 02 | [ECR private repository ticket-service](docs/evidence/02-ecr-repository.png) |
-| 03 | [EC2 instance MonolithicAppServer](docs/evidence/03-ec2-instance.png) |
-| 04 | [Security group inbound rules (8080 from my IP)](docs/evidence/04-security-group.png) |
-| 05 | [Docker build and container running](docs/evidence/05-docker-build-run.png) |
-| 06 | [CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](docs/evidence/06-crud-smoke-test.png) |
-| 07 | [Swagger UI via public IP](docs/evidence/07-swagger-docs.png) |
-| 08 | [GET /tickets via public IP](docs/evidence/08-tickets-list.png) |
-| 09 | [Image pushed to ECR (v1, latest)](docs/evidence/09-ecr-push.png) |
-| 10 | [ECR console: image latest, v1](docs/evidence/10-ecr-image-v1.png) |
-| 11 | [Container redeployed from the ECR image](docs/evidence/11-run-from-ecr.png) |
+| B01 | [AWS Academy lab session active (us-east-1)](docs/bukti-aws/B01_sesi-lab-aktif.png) |
+| B02 | [ECR private repository ticket-service](docs/bukti-aws/B02_repositori-ecr.png) |
+| B03 | [EC2 instance MonolithicAppServer](docs/bukti-aws/B03_detail-instance-ec2.png) |
+| B04 | [Security group inbound rules (8080 from my IP)](docs/bukti-aws/B04_inbound-security-group.png) |
+| B05 | [Docker build and container running](docs/bukti-aws/B05_build-dan-run-container.png) |
+| B06 | [CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](docs/bukti-aws/B06_uji-crud-smoke-test.png) |
+| B07 | [Swagger UI via public IP](docs/bukti-aws/B07_swagger-ui-ip-publik.png) |
+| B08 | [GET /tickets via public IP](docs/bukti-aws/B08_daftar-tiket-ip-publik.png) |
+| B09 | [Image pushed to ECR (v1, latest)](docs/bukti-aws/B09_push-image-ke-ecr.png) |
+| B10 | [ECR console: image latest, v1](docs/bukti-aws/B10_image-di-konsol-ecr.png) |
+| B11 | [Container redeployed from the ECR image](docs/bukti-aws/B11_redeploy-dari-ecr.png) |
 
 Langkah lengkap beserta screenshot: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 

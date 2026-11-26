@@ -27,21 +27,21 @@ Target Week 12: **EC2 + Docker + ECR** running, CRUD connectivity verified from 
 
 ## Steps
 
-![AWS Academy lab session active (us-east-1)](evidence/01-aws-academy-lab.png)
+![AWS Academy lab session active (us-east-1)](bukti-aws/B01_sesi-lab-aktif.png)
 
 ### 1. ECR repository (Console)
 ECR → Create repository → Private → `ticket-service` → Mutable, AES-256 → Create.
 
-![ECR private repository ticket-service](evidence/02-ecr-repository.png)
+![ECR private repository ticket-service](bukti-aws/B02_repositori-ecr.png)
 
 ### 2. EC2 instance and network
 - EC2 → Instances → `MonolithicAppServer` (Details tab).
 
-![EC2 instance MonolithicAppServer](evidence/03-ec2-instance.png)
+![EC2 instance MonolithicAppServer](bukti-aws/B03_detail-instance-ec2.png)
 
 - Security tab → security group → **Edit inbound rules** → add *Custom TCP 8080, source My IP*.
 
-![Security group inbound rules (8080 from my IP)](evidence/04-security-group.png)
+![Security group inbound rules (8080 from my IP)](bukti-aws/B04_inbound-security-group.png)
 
 ### 3. Install Docker (EC2 Instance Connect, user `ubuntu`)
 ```bash
@@ -58,7 +58,7 @@ cd campus-ticketing
 ./scripts/build-and-run.sh
 ```
 
-![Docker build and container running](evidence/05-docker-build-run.png)
+![Docker build and container running](bukti-aws/B05_build-dan-run-container.png)
 
 ### 5. CRUD connectivity test
 ```bash
@@ -66,11 +66,11 @@ cd campus-ticketing
 ```
 From a laptop browser: `http://<public-ip>:8080/docs` and `http://<public-ip>:8080/tickets`.
 
-![CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](evidence/06-crud-smoke-test.png)
+![CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](bukti-aws/B06_uji-crud-smoke-test.png)
 
-![Swagger UI via public IP](evidence/07-swagger-docs.png)
+![Swagger UI via public IP](bukti-aws/B07_swagger-ui-ip-publik.png)
 
-![GET /tickets via public IP](evidence/08-tickets-list.png)
+![GET /tickets via public IP](bukti-aws/B08_daftar-tiket-ip-publik.png)
 
 ### 6. Push the image to Amazon ECR
 Lab page → **AWS Details → AWS CLI: Show** → paste the `[default]` block into `~/.aws/credentials` on the instance, then:
@@ -79,9 +79,9 @@ export AWS_DEFAULT_REGION=us-east-1
 ./scripts/push-to-ecr.sh
 ```
 
-![Image pushed to ECR (v1, latest)](evidence/09-ecr-push.png)
+![Image pushed to ECR (v1, latest)](bukti-aws/B09_push-image-ke-ecr.png)
 
-![ECR console: image latest, v1](evidence/10-ecr-image-v1.png)
+![ECR console: image latest, v1](bukti-aws/B10_image-di-konsol-ecr.png)
 
 ### 7. Redeploy from ECR, then remove credentials
 ```bash
@@ -90,7 +90,7 @@ docker logout <account>.dkr.ecr.us-east-1.amazonaws.com
 rm ~/.aws/credentials
 ```
 
-![Container redeployed from the ECR image](evidence/11-run-from-ecr.png)
+![Container redeployed from the ECR image](bukti-aws/B11_redeploy-dari-ecr.png)
 
 ### 8. Budget
 **End Lab** after each session. Do **not** use *Reset* (it deletes all lab resources).
