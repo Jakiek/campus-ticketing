@@ -1,7 +1,7 @@
 # Campus Facility Ticketing on AWS (Track B: Containers)
 
 Proyek individu Cloud Computing, **Week 12: Design & AWS Setup**.
-**Track B: Amazon EC2 + Docker + Amazon ECR** di **AWS Learner Lab** (us-east-1).
+**Track B: Amazon EC2 + Docker + Amazon ECR** di **AWS Academy Lab Project** (us-east-1).
 
 Mahasiswa dan staf melaporkan kerusakan fasilitas kampus (AC, listrik, jaringan, proyektor, furnitur) sebagai **tiket**. Teknisi memperbarui status tiket sampai selesai. Selama ini laporan masuk lewat chat atau lisan, sehingga mudah hilang dan tidak bisa dilacak.
 
@@ -18,12 +18,12 @@ Mahasiswa dan staf melaporkan kerusakan fasilitas kampus (AC, listrik, jaringan,
 
 | Komponen | Layanan / tools | Konfigurasi |
 |---|---|---|
-| Compute | Amazon EC2 | `ticketing-server`, t3.micro, Amazon Linux 2023, public subnet |
+| Compute | Amazon EC2 | `MonolithicAppServer` (instance bawaan lab), t2.micro, Ubuntu 20.04, Docker 26 |
 | Container | Docker | `ticket-service` (Python 3.12, FastAPI, uvicorn), non-root user, healthcheck |
-| Registry | Amazon ECR (private) | repo `ticket-service`, tag `v1` + `latest`, scan on push |
+| Registry | Amazon ECR (private) | repo `ticket-service`, tag `v1` + `latest`, AES-256 |
 | Storage | SQLite di Docker volume `ticket-data` | data tetap ada walaupun container diganti |
-| Network | VPC default lab, security group `ticketing-sg` | 8080 dari My IP; 22 hanya dari EC2 Instance Connect |
-| IAM | `LabInstanceProfile` (LabRole) | kredensial sementara untuk push/pull ECR, tanpa access key |
+| Network | LabVPC, Public Subnet1, security group lab | ditambah rule TCP 8080 hanya dari IP saya (22 dan 80 sudah ada dari lab) |
+| IAM | Kredensial sesi sementara AWS Academy | hanya dipasang saat push/pull ECR, lalu dihapus (`rm ~/.aws/credentials`, `docker logout`) |
 
 ## Data entity: `Ticket`
 
@@ -87,11 +87,11 @@ Dengan Docker: `./scripts/build-and-run.sh` dari root repo.
 
 Lengkap di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Ringkasnya:
 
-1. **Week 12 (sekarang):** ECR repo → EC2 + Docker (user data) → `git clone` → `build-and-run.sh` → `smoke-test.sh` → `push-to-ecr.sh` → `run-from-ecr.sh`.
+1. **Week 12 (sekarang):** ECR repo → buka port 8080 di security group → pasang Docker di MonolithicAppServer → `git clone` → `build-and-run.sh` → `smoke-test.sh` → `push-to-ecr.sh` → `run-from-ecr.sh`.
 2. **Week 13:** bangun `notification-service`; jalankan kedua container dengan Docker Compose di jaringan internal.
 3. **Week 14:** pindah ke **Amazon ECS** (pull image dari ECR) di belakang Application Load Balancer; data ke Amazon RDS.
 4. **CI/CD:** GitHub Actions build & push image ke ECR pada setiap push ke `main`.
 
 ## Biaya & budget
 
-t3.micro ±$0.01/jam, ECR < $0.10/bulan. Instance di-**Stop** dan lab di-**End** setiap selesai bekerja.
+Memakai instance bawaan lab (tanpa instance tambahan); ECR < $0.10/bulan. Lab di-**End** setiap selesai bekerja.

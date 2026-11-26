@@ -9,7 +9,7 @@
   <rect width="1400" height="910" fill="#FFFFFF"/>
 
   <text x="40" y="38" font-size="24" font-weight="bold" fill="#232F3E">Campus Facility Ticketing: Container Architecture (Track B)</text>
-  <text x="40" y="62" font-size="14" fill="#545B64">Amazon EC2 + Docker + Amazon ECR · AWS Learner Lab · us-east-1 · solid = Week 12, dashed grey = planned</text>
+  <text x="40" y="62" font-size="14" fill="#545B64">Amazon EC2 + Docker + Amazon ECR · AWS Academy Lab Project · us-east-1 · solid = Week 12, dashed grey = planned</text>
 
   <!-- AWS Cloud -->
   <rect x="265" y="85" width="1110" height="650" rx="6" fill="#FAFAFA" stroke="#232F3E" stroke-width="2" stroke-dasharray="8 5"/>
@@ -18,19 +18,19 @@
 
   <!-- VPC -->
   <rect x="290" y="130" width="720" height="585" rx="6" fill="none" stroke="#8C4FFF" stroke-width="2"/>
-  <text x="302" y="150" font-size="13" font-weight="bold" fill="#8C4FFF">VPC (default lab VPC)</text>
+  <text x="302" y="150" font-size="13" font-weight="bold" fill="#8C4FFF">LabVPC (vpc-07eb41189dd5cf7f3)</text>
   <!-- Public subnet -->
   <rect x="308" y="162" width="684" height="538" rx="6" fill="#F2F8EA" stroke="#7AA116" stroke-width="2"/>
-  <text x="320" y="182" font-size="13" font-weight="bold" fill="#5A7A10">Public subnet</text>
+  <text x="320" y="182" font-size="13" font-weight="bold" fill="#5A7A10">Public Subnet1 · us-east-1a</text>
   <!-- Security group -->
   <rect x="326" y="194" width="648" height="490" rx="6" fill="none" stroke="#DD344C" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="338" y="214" font-size="12.5" font-weight="bold" fill="#DD344C">Security group ticketing-sg · inbound 8080 ← My IP · 22 ← EC2 Instance Connect only</text>
+  <text x="338" y="214" font-size="12.5" font-weight="bold" fill="#DD344C">Lab security group · inbound 22, 80 (existing) · 8080 ← My IP only (added)</text>
 
   <!-- EC2 -->
   <rect x="346" y="228" width="610" height="440" rx="10" fill="#FFFFFF" stroke="#ED7100" stroke-width="2.5"/>
   <rect x="346" y="228" width="610" height="32" rx="10" fill="#ED7100"/><rect x="346" y="246" width="610" height="14" fill="#ED7100"/>
-  <text x="651" y="250" font-size="15" font-weight="bold" fill="#FFF" text-anchor="middle">Amazon EC2 · ticketing-server · t3.micro · Amazon Linux 2023</text>
-  <text x="366" y="282" font-size="12" fill="#545B64">Public IP · user data installs Docker + Git · IAM instance profile: LabInstanceProfile</text>
+  <text x="651" y="250" font-size="15" font-weight="bold" fill="#FFF" text-anchor="middle">Amazon EC2 · MonolithicAppServer · t2.micro · Ubuntu 20.04</text>
+  <text x="366" y="282" font-size="12" fill="#545B64">Lab-provided instance · public IP 34.227.172.60 · Docker 26 installed via apt · no IAM role</text>
 
   <!-- Docker engine -->
   <rect x="366" y="295" width="570" height="355" rx="8" fill="#F3F9FE" stroke="#2496ED" stroke-width="2" stroke-dasharray="6 4"/>
@@ -77,16 +77,16 @@
   <text x="1205" y="222" font-size="15" font-weight="bold" fill="#FFF" text-anchor="middle">Amazon ECR (private)</text>
   <text x="1205" y="256" font-size="13" font-weight="bold" fill="#232F3E" text-anchor="middle">repo: ticket-service</text>
   <text x="1205" y="278" font-size="12" fill="#232F3E" text-anchor="middle">tags: v1, latest</text>
-  <text x="1205" y="298" font-size="12" fill="#232F3E" text-anchor="middle">scan on push · encrypted at rest</text>
+  <text x="1205" y="298" font-size="12" fill="#232F3E" text-anchor="middle">Mutable · AES-256 encrypted at rest</text>
   <text x="1205" y="328" font-size="11" fill="#687078" text-anchor="middle">planned repo: notification-service</text>
 
   <!-- IAM -->
   <rect x="1060" y="395" width="290" height="115" rx="10" fill="#FFFFFF" stroke="#DD344C" stroke-width="2.5"/>
   <rect x="1060" y="395" width="290" height="32" rx="10" fill="#DD344C"/><rect x="1060" y="413" width="290" height="14" fill="#DD344C"/>
-  <text x="1205" y="417" font-size="15" font-weight="bold" fill="#FFF" text-anchor="middle">IAM · LabInstanceProfile</text>
-  <text x="1205" y="450" font-size="12" fill="#232F3E" text-anchor="middle">role LabRole → kredensial sementara</text>
-  <text x="1205" y="469" font-size="12" fill="#232F3E" text-anchor="middle">(STS via instance metadata)</text>
-  <text x="1205" y="490" font-size="12" fill="#232F3E" text-anchor="middle">ecr:GetAuthorizationToken, push/pull</text>
+  <text x="1205" y="417" font-size="15" font-weight="bold" fill="#FFF" text-anchor="middle">IAM · session credentials</text>
+  <text x="1205" y="450" font-size="12" fill="#232F3E" text-anchor="middle">AWS Academy temporary credentials</text>
+  <text x="1205" y="469" font-size="12" fill="#232F3E" text-anchor="middle">~/.aws/credentials hanya saat push</text>
+  <text x="1205" y="490" font-size="12" fill="#232F3E" text-anchor="middle">lalu dihapus + docker logout</text>
 
   <!-- SNS planned -->
   <rect x="1060" y="560" width="290" height="90" rx="10" fill="#FFFFFF" stroke="#879196" stroke-width="2" stroke-dasharray="6 4"/>
@@ -144,7 +144,7 @@
   <text x="53" y="846" font-size="12.5" fill="#232F3E">3. Response JSON (201/200/204, atau 400/404/422) kembali ke user</text>
   <text x="760" y="781" font-size="14" font-weight="bold" fill="#232F3E">Alur deploy</text>
   <text x="760" y="804" font-size="12.5" fill="#232F3E">A push ke GitHub → B clone di EC2 → C docker build &amp; run</text>
-  <text x="760" y="825" font-size="12.5" fill="#232F3E">D push image ke ECR (auth via LabInstanceProfile)</text>
+  <text x="760" y="825" font-size="12.5" fill="#232F3E">D push image ke ECR (auth: kredensial sesi sementara)</text>
   <text x="760" y="846" font-size="12.5" fill="#232F3E">E pull image dari ECR → run (sumber deploy berikutnya)</text>
   <line x1="53" y1="872" x2="88" y2="872" stroke="#232F3E" stroke-width="2.5"/><text x="95" y="876" font-size="12" fill="#232F3E">request</text>
   <line x1="165" y1="872" x2="200" y2="872" stroke="#1D8102" stroke-width="2.5"/><text x="207" y="876" font-size="12" fill="#232F3E">response</text>

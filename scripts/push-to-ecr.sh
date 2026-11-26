@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tag the local image and push it to the private ECR repository "ticket-service".
-# Credentials come from the EC2 instance profile (LabInstanceProfile) - no access keys.
+# Credentials: an instance profile if available, otherwise temporary lab session
+# credentials in ~/.aws/credentials (remove them after pushing).
 # Usage: ./scripts/push-to-ecr.sh [tag]   (default v1)
 set -euo pipefail
 REGION="${AWS_REGION:-us-east-1}"
@@ -26,4 +27,4 @@ docker push "$REGISTRY/$REPO:latest"
 
 echo "== images in ECR"
 aws ecr describe-images --repository-name "$REPO" --region "$REGION" \
-  --query 'imageDetails[].{tags:imageTags,pushedAt:imagePushedAt,sizeMB:imageSizeInBytes}' --output table
+  --query 'imageDetails[].{tags:imageTags,pushedAt:imagePushedAt,sizeBytes:imageSizeInBytes}' --output table

@@ -1,108 +1,97 @@
-# Deployment Plan & Panduan Bukti AWS (Track B, Learner Lab)
+# Deployment Plan & AWS Evidence (Track B)
 
-Target Week 12: **EC2 + Docker + ECR** berjalan dan konektivitas CRUD terverifikasi.
-Estimasi waktu: **±45–60 menit**. Estimasi biaya: t3.micro ±$0.0104/jam, jadi beberapa jam pengujian **< $0.10**. ECR < 1 GB ≈ $0.10/bulan.
+Environment: **AWS Academy Lab Project** (account sandbox, region **us-east-1**).
+Target Week 12: **EC2 + Docker + ECR** running, CRUD connectivity verified from the internet.
 
-> Semua langkah di region **us-east-1 (N. Virginia)**. Region lain diblokir oleh service control policy Learner Lab.
-> Simpan screenshot ke `docs/evidence/` dengan nama di kolom 📸.
+## Lab constraints found during setup
+
+| Attempt | Result | Decision |
+|---|---|---|
+| `dynamodb:CreateTable`, Lambda | Denied by lab policy | Serverless track not possible → **Track B** |
+| `ec2:RunInstances` (new instance) | Denied | Reuse the lab-provided instance **MonolithicAppServer** |
+| IAM instance profile | None available | Use **temporary session credentials** only during the ECR push, then delete them |
+| Other regions (e.g. ap-southeast-1) | Denied by service control policy | Everything in **us-east-1** |
+
+## Infrastructure used
+
+| Resource | Value |
+|---|---|
+| EC2 instance | `MonolithicAppServer` (i-07a41e78d4bdeae16), t2.micro, Ubuntu 20.04, LabVPC / Public Subnet1, public IP 34.227.172.60 |
+| Security group | Lab SG `Ec2AppNodeSecurityGroup`: existing 22 and 80 + **added TCP 8080 from my IP only** |
+| Container | `ticket-service:v1`, host port 8080 → container 8000, volume `ticket-data` |
+| ECR | private repo `ticket-service`, tags `v1` and `latest`, AES-256 |
+
+> Port 80 on the instance is already used by the lab's monolithic Node.js app, so ticket-service uses 8080.
 
 ---
 
-## 0. Start Learner Lab
-Start Lab, tunggu indikator hijau, klik **AWS**, lalu pastikan region **N. Virginia**.
-📸 `01-learner-lab.png`: Learner Lab aktif + sisa budget.
+## Steps
 
-## 1. Amazon ECR: repository
-ECR → **Create repository** → Private → name `ticket-service` → Create.
-📸 `02-ecr-repository.png`: repository `ticket-service` (URI terlihat).
+### 1. ECR repository (Console)
+ECR → Create repository → Private → `ticket-service` → Mutable, AES-256 → Create.
+📸 `02-ecr-repository.png`
 
-## 2. Amazon EC2: launch instance
-EC2 → **Launch instance**:
+### 2. EC2 instance and network
+- EC2 → Instances → `MonolithicAppServer` (Details tab).
+  📸 `03-ec2-instance.png`
+- Security tab → security group → **Edit inbound rules** → add *Custom TCP 8080, source My IP*.
+  📸 `04-security-group.png`
 
-| Setting | Nilai |
-|---|---|
-| Name | `ticketing-server` |
-| AMI | Amazon Linux 2023 |
-| Instance type | `t3.micro` |
-| Key pair | `vockey` (atau *Proceed without key pair*, karena koneksi lewat Instance Connect) |
-| Security group (baru) `ticketing-sg` | SSH 22 dari `18.206.107.24/29` (EC2 Instance Connect us-east-1) · Custom TCP **8080** dari **My IP** |
-| IAM instance profile | `LabInstanceProfile` |
-| User data | lihat di bawah |
-
+### 3. Install Docker (EC2 Instance Connect, user `ubuntu`)
 ```bash
-#!/bin/bash
-dnf install -y docker git
-systemctl enable --now docker
-usermod -aG docker ec2-user
-```
-Launch, lalu tunggu **Instance state = Running** dan **Status checks = 2/2 passed**.
-📸 `03-ec2-instance.png`: detail instance (ID, t3.micro, VPC/subnet, public IP, IAM role).
-📸 `04-security-group.png`: inbound rules `ticketing-sg`.
-
-## 3. Push repo ke GitHub (dari laptop)
-Buat repo **public** baru di GitHub bernama `campus-ticketing` (kosong, tanpa README), lalu jalankan:
-```bash
-cd campus-ticketing
-git remote add origin https://github.com/<username>/campus-ticketing.git
-git push -u origin main
+sudo apt-get update -y && sudo apt-get install -y docker.io
+sudo systemctl enable --now docker
+sudo usermod -aG docker ubuntu && newgrp docker
+docker --version && docker ps
 ```
 
-## 4. Connect ke EC2 & build container
-EC2 → pilih instance → **Connect** → tab **EC2 Instance Connect** → **Connect**. Di terminal browser:
+### 4. Clone, build and run
 ```bash
-docker --version && git --version          # cek user data sudah jalan
 git clone https://github.com/<username>/campus-ticketing.git
 cd campus-ticketing
 ./scripts/build-and-run.sh
 ```
-> Jika muncul `permission denied ... docker.sock`, jalankan `newgrp docker` lalu ulangi.
-> Jika `docker: command not found`, jalankan isi user data secara manual dengan `sudo`.
+📸 `05-docker-build-run.png`
 
-📸 `05-docker-build-run.png`: output `build-and-run.sh` (health OK + `docker ps` status *Up (healthy)*).
-
-## 5. Uji konektivitas CRUD
-Di EC2:
+### 5. CRUD connectivity test
 ```bash
-./scripts/smoke-test.sh
+./scripts/smoke-test.sh              # expect 200, 201, 200, 200, 200, 204, 404
 ```
-Dari **laptop** (bukti akses lewat internet → security group → container):
-```bash
-./scripts/smoke-test.sh http://<PUBLIC-IP>:8080
-```
-Lalu buka di browser `http://<PUBLIC-IP>:8080/docs` (Swagger UI) dan `http://<PUBLIC-IP>:8080/tickets`.
-📸 `06-crud-smoke-test.png`: urutan kode HTTP 200, 201, 200, 200, 200, 204, 404.
-📸 `07-swagger-docs.png`: Swagger UI dari public IP.
+From a laptop browser: `http://<public-ip>:8080/docs` and `http://<public-ip>:8080/tickets`.
+📸 `06-crud-smoke-test.png` · `07-swagger-docs.png` · `08-tickets-list.png`
 
-Buat 1–2 tiket yang dibiarkan tersimpan (bisa lewat Swagger **POST /tickets → Try it out**), lalu
-📸 `08-tickets-list.png`: `GET /tickets` di browser menampilkan data.
-
-## 6. Push image ke Amazon ECR
+### 6. Push the image to Amazon ECR
+Lab page → **AWS Details → AWS CLI: Show** → paste the `[default]` block into `~/.aws/credentials` on the instance, then:
 ```bash
+export AWS_DEFAULT_REGION=us-east-1
 ./scripts/push-to-ecr.sh
 ```
-Kredensial berasal dari **LabInstanceProfile** (instance role), jadi tidak ada access key.
-📸 `09-ecr-push.png`: output push + tabel `describe-images`.
-📸 `10-ecr-image-v1.png`: Console ECR → `ticket-service` → image tag `v1` dan `latest`.
+📸 `09-ecr-push.png` · `10-ecr-image-v1.png` (ECR → ticket-service → Images)
 
-## 7. Jalankan ulang dari image ECR
+### 7. Redeploy from ECR, then remove credentials
 ```bash
 ./scripts/run-from-ecr.sh
-./scripts/smoke-test.sh
+docker logout <account>.dkr.ecr.us-east-1.amazonaws.com
+rm ~/.aws/credentials
 ```
-📸 `11-run-from-ecr.png`: `docker pull` dari ECR + container jalan + health OK (data tiket tetap ada karena volume `ticket-data`).
+📸 `11-run-from-ecr.png`
 
-## 8. Hemat budget
-- EC2 → instance → **Instance state → Stop** (bukan Terminate, supaya bisa dipakai minggu depan).
-- **End Lab**.
+### 8. Budget
+**End Lab** after each session. Do **not** use *Reset* (it deletes all lab resources).
+The container uses `--restart unless-stopped` and the data lives in a Docker volume, so both survive an instance stop/start. The public IP may change after restart.
 
 ---
 
+## Next phases
+1. **Week 13:** build `notification-service`; run both containers with Docker Compose on an internal network.
+2. **Week 14:** run images from ECR on Amazon ECS behind a load balancer (if the lab allows), data in Amazon RDS.
+3. **CI/CD:** GitHub Actions builds and pushes the image to ECR on every push to `main`.
+
 ## Troubleshooting
 
-| Gejala | Solusi |
+| Symptom | Fix |
 |---|---|
-| Instance Connect gagal / timeout | Cek SG: SSH 22 dari `18.206.107.24/29`. Jika masih gagal, ubah sementara ke **My IP**, atau pakai **Session Manager** (tab Connect). |
-| Laptop tidak bisa akses `:8080` | Rule 8080 harus dari **My IP** yang sekarang (IP berubah kalau ganti Wi-Fi). Edit rule → *My IP*. |
-| `Unable to locate credentials` / `AccessDenied` saat push ECR | Instance profile belum terpasang: EC2 → Actions → Security → **Modify IAM role** → `LabInstanceProfile`. Jika tidak diizinkan: Learner Lab → **AWS Details → AWS CLI: Show**, paste ke `~/.aws/credentials` di EC2, push, lalu **hapus file itu** (`rm ~/.aws/credentials`). |
-| Launch instance ditolak | Pakai instance yang sudah ada di lab (EC2 → Instances), atau t2.micro. Langkah 4–7 tetap sama. |
-| `docker build` gagal tarik base image | Coba ulang. Alternatif: ganti baris `FROM` menjadi `python:3.12-slim` (Docker Hub). |
+| `permission denied ... docker.sock` | `newgrp docker`, or reconnect Instance Connect |
+| Laptop cannot reach `:8080` | Your IP changed. Edit the 8080 rule → *My IP* |
+| `Unable to locate credentials` / `ExpiredToken` on push | Copy fresh credentials from AWS Details (they change every lab session) |
+| Console signed out | Click **AWS** on the lab page again; resources are kept |
