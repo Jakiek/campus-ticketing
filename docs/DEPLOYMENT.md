@@ -27,15 +27,21 @@ Target Week 12: **EC2 + Docker + ECR** running, CRUD connectivity verified from 
 
 ## Steps
 
+![AWS Academy lab session active (us-east-1)](evidence/01-aws-academy-lab.png)
+
 ### 1. ECR repository (Console)
 ECR → Create repository → Private → `ticket-service` → Mutable, AES-256 → Create.
-📸 `02-ecr-repository.png`
+
+![ECR private repository ticket-service](evidence/02-ecr-repository.png)
 
 ### 2. EC2 instance and network
 - EC2 → Instances → `MonolithicAppServer` (Details tab).
-  📸 `03-ec2-instance.png`
+
+![EC2 instance MonolithicAppServer](evidence/03-ec2-instance.png)
+
 - Security tab → security group → **Edit inbound rules** → add *Custom TCP 8080, source My IP*.
-  📸 `04-security-group.png`
+
+![Security group inbound rules (8080 from my IP)](evidence/04-security-group.png)
 
 ### 3. Install Docker (EC2 Instance Connect, user `ubuntu`)
 ```bash
@@ -51,14 +57,20 @@ git clone https://github.com/<username>/campus-ticketing.git
 cd campus-ticketing
 ./scripts/build-and-run.sh
 ```
-📸 `05-docker-build-run.png`
+
+![Docker build and container running](evidence/05-docker-build-run.png)
 
 ### 5. CRUD connectivity test
 ```bash
 ./scripts/smoke-test.sh              # expect 200, 201, 200, 200, 200, 204, 404
 ```
 From a laptop browser: `http://<public-ip>:8080/docs` and `http://<public-ip>:8080/tickets`.
-📸 `06-crud-smoke-test.png` · `07-swagger-docs.png` · `08-tickets-list.png`
+
+![CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](evidence/06-crud-smoke-test.png)
+
+![Swagger UI via public IP](evidence/07-swagger-docs.png)
+
+![GET /tickets via public IP](evidence/08-tickets-list.png)
 
 ### 6. Push the image to Amazon ECR
 Lab page → **AWS Details → AWS CLI: Show** → paste the `[default]` block into `~/.aws/credentials` on the instance, then:
@@ -66,7 +78,10 @@ Lab page → **AWS Details → AWS CLI: Show** → paste the `[default]` block i
 export AWS_DEFAULT_REGION=us-east-1
 ./scripts/push-to-ecr.sh
 ```
-📸 `09-ecr-push.png` · `10-ecr-image-v1.png` (ECR → ticket-service → Images)
+
+![Image pushed to ECR (v1, latest)](evidence/09-ecr-push.png)
+
+![ECR console: image latest, v1](evidence/10-ecr-image-v1.png)
 
 ### 7. Redeploy from ECR, then remove credentials
 ```bash
@@ -74,7 +89,8 @@ export AWS_DEFAULT_REGION=us-east-1
 docker logout <account>.dkr.ecr.us-east-1.amazonaws.com
 rm ~/.aws/credentials
 ```
-📸 `11-run-from-ecr.png`
+
+![Container redeployed from the ECR image](evidence/11-run-from-ecr.png)
 
 ### 8. Budget
 **End Lab** after each session. Do **not** use *Reset* (it deletes all lab resources).

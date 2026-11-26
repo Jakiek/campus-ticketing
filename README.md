@@ -73,6 +73,24 @@ Tambahan: `GET /health` (status + jumlah tiket) dan `GET /docs` (Swagger UI).
     └── evidence/            # screenshot bukti AWS
 ```
 
+## Bukti AWS (Week 12)
+
+| # | Bukti |
+|---|---|
+| 01 | [AWS Academy lab session active (us-east-1)](docs/evidence/01-aws-academy-lab.png) |
+| 02 | [ECR private repository ticket-service](docs/evidence/02-ecr-repository.png) |
+| 03 | [EC2 instance MonolithicAppServer](docs/evidence/03-ec2-instance.png) |
+| 04 | [Security group inbound rules (8080 from my IP)](docs/evidence/04-security-group.png) |
+| 05 | [Docker build and container running](docs/evidence/05-docker-build-run.png) |
+| 06 | [CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](docs/evidence/06-crud-smoke-test.png) |
+| 07 | [Swagger UI via public IP](docs/evidence/07-swagger-docs.png) |
+| 08 | [GET /tickets via public IP](docs/evidence/08-tickets-list.png) |
+| 09 | [Image pushed to ECR (v1, latest)](docs/evidence/09-ecr-push.png) |
+| 10 | [ECR console: image latest, v1](docs/evidence/10-ecr-image-v1.png) |
+| 11 | [Container redeployed from the ECR image](docs/evidence/11-run-from-ecr.png) |
+
+Langkah lengkap beserta screenshot: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 ## Menjalankan lokal
 
 ```bash
