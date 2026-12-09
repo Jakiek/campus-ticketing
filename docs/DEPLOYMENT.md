@@ -10,6 +10,7 @@ Ringkasan dan diagram ada di [`../README.md`](../README.md). Bukti final ada di 
 | Percobaan | Hasil | Keputusan |
 |---|---|---|
 | `dynamodb:CreateTable`, Lambda | Ditolak kebijakan lab | Jalur serverless tidak mungkin → **Track B** (container) |
+| AWS CloudShell | Ditolak ("Unable to create the environment… insufficient permissions") | Uji blokir IP lain dipindah ke EC2 yang memanggil IP publiknya sendiri (F13) |
 | `ec2:RunInstances` (instance baru) | Ditolak | Memakai instance bawaan lab **MonolithicAppServer**; tanpa ALB/Auto Scaling |
 | IAM instance profile | Tidak tersedia | Memakai **kredensial sesi sementara** hanya saat push ke ECR, lalu dihapus |
 | Region lain (mis. ap-southeast-1) | Ditolak service control policy | Semua di **us-east-1** |
@@ -21,7 +22,7 @@ Ringkasan dan diagram ada di [`../README.md`](../README.md). Bukti final ada di 
 |---|---|
 | EC2 | `MonolithicAppServer`, t2.micro, Ubuntu 20.04, LabVPC / Public Subnet1, IP privat 10.16.10.197, tanpa IAM instance role. IP publik bisa berubah setelah stop/start |
 | Security group | SG lab: 22 dan 80 dari lab + **TCP 8080 hanya dari IP saya** |
-| RDS | `supplierdb`, MySQL Community 8.4.11, db.t3.micro, us-east-1a (single-AZ), tidak publik, endpoint `supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com:3306`. Database lab lain (`COFFEE`, `inventory`) tidak disentuh |
+| RDS | `supplierdb`, MySQL Community 8.4.11, db.t3.micro, us-east-1a (single-AZ), akses publik diverifikasi di F15c, endpoint `supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com:3306`. Database lab lain (`COFFEE`, `inventory`) tidak disentuh |
 | Database kita | `campus_ticketing`, tabel `tickets`, user `ticket_app` (`SELECT, INSERT, UPDATE, DELETE` pada `campus_ticketing.*`, `REQUIRE SSL`) |
 | Container | `ticket-service:v2`, host 8080 → container 8000, `--restart unless-stopped`, env file `~/ticket-service.env` (chmod 600, di luar repo) |
 | ECR | Repo privat `ticket-service`, tag `v1` (Week 12), `v2`, `latest` |
@@ -134,7 +135,7 @@ Dari browser laptop (IP yang diizinkan SG): `http://<ip-publik>:8080/docs` dan `
 
 ## Pengujian
 
-Hasil aktual untuk pengujian di bawah masih **TODO** sampai dijalankan; lihat tabel di [`../README.md`](../README.md#pengujian). Jalankan dari EC2 di root repo, dengan container v2 berjalan.
+Semua pengujian di bawah sudah dijalankan dan lulus (kecuali bukti F15c yang masih menunggu); hasil lengkap ada di tabel di [`../README.md`](../README.md#pengujian). Jalankan dari EC2 di root repo, dengan container v2 berjalan.
 
 ### Persistensi data (F09)
 ```bash
@@ -176,11 +177,11 @@ Memeriksa validasi input (4xx, bukan 5xx), SQL injection tersimpan sebagai teks,
 ![Uji keamanan](bukti-final/F12_uji-keamanan.png)
 
 ### Blokir IP lain (F13)
-Manual: buka **AWS CloudShell** (IP-nya tidak ada di security group) lalu:
+AWS CloudShell tidak bisa dipakai (ditolak lab, lihat tabel batasan). Sebagai gantinya, dari terminal EC2 sendiri panggil **IP publik EC2 itu sendiri**. Request keluar lewat Internet Gateway dan kembali dengan IP sumber = IP publik EC2, yang tidak ada di allow-list SG (8080 hanya dari IP saya):
 ```bash
-curl --max-time 10 http://<ip-publik>:8080/health
+echo "IP sumber: $(curl -s -m 5 https://checkip.amazonaws.com)"; curl -v --max-time 10 http://<ip-publik>:8080/health; echo "exit code: $?"
 ```
-Harapan: timeout, karena SG hanya mengizinkan 8080 dari IP saya.
+Harapan: `Connection timed out after 10001 milliseconds`, exit code 28. Hasil aktual: IP sumber `52.7.212.195`, timeout, exit code 28 (PASS). Pembanding: dari IP pemilik, `/health` dan `/docs` menjawab 200 (F08).
 
 ![SG memblokir IP lain](bukti-final/F13_sg-blokir-ip-lain.png)
 
