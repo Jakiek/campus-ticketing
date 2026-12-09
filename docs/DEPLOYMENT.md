@@ -22,7 +22,7 @@ Ringkasan dan diagram ada di [`../README.md`](../README.md). Bukti final ada di 
 |---|---|
 | EC2 | `MonolithicAppServer`, t2.micro, Ubuntu 20.04, LabVPC / Public Subnet1, IP privat 10.16.10.197, tanpa IAM instance role. IP publik bisa berubah setelah stop/start |
 | Security group | SG lab: 22 dan 80 dari lab + **TCP 8080 hanya dari IP saya** |
-| RDS | `supplierdb`, MySQL Community 8.4.11, db.t3.micro, us-east-1a (single-AZ), akses publik diverifikasi di F15c, endpoint `supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com:3306`. Database lab lain (`COFFEE`, `inventory`) tidak disentuh |
+| RDS | `supplierdb`, MySQL Community 8.4.11, db.t3.micro, us-east-1a (single-AZ), tidak publik (diverifikasi di F15c), endpoint `supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com:3306`. Database lab lain (`COFFEE`, `inventory`) tidak disentuh |
 | Database kita | `campus_ticketing`, tabel `tickets`, user `ticket_app` (`SELECT, INSERT, UPDATE, DELETE` pada `campus_ticketing.*`, `REQUIRE SSL`) |
 | Container | `ticket-service:v2`, host 8080 → container 8000, `--restart unless-stopped`, env file `~/ticket-service.env` (chmod 600, di luar repo) |
 | ECR | Repo privat `ticket-service`, tag `v1` (Week 12), `v2`, `latest` |
@@ -39,11 +39,47 @@ Ringkasan dan diagram ada di [`../README.md`](../README.md). Bukti final ada di 
 ![Konsol EC2](bukti-final/F14_console-ec2.png)
 
 - Tab Security → security group → **Edit inbound rules** → tambah *Custom TCP 8080, source My IP* (22 dan 80 sudah dari lab).
-- RDS → Databases → `supplierdb`: pastikan engine MySQL 8.4.11, db.t3.micro, *Publicly accessible: No*, dan tab Connectivity menunjukkan endpoint serta security group yang mengizinkan 3306 dari VPC.
+- RDS → Databases → `supplierdb`: pastikan engine MySQL 8.4.11, db.t3.micro, *Publicly accessible: No*, dan tab Connectivity menunjukkan endpoint serta `DBSecurityGroup` (lihat langkah pengetatan di bawah).
 
 ![Konsol RDS: daftar database](bukti-final/F15a_console-rds-list.png)
 
 ![Konsol RDS: connectivity](bukti-final/F15b_console-rds-connectivity.png)
+
+Inbound rules SG EC2 (8080 hanya dari IP pemilik; 22 dan 80 bawaan lab, 22 dipertahankan karena EC2 Instance Connect di browser membutuhkannya, trade-off yang dicatat):
+
+![Inbound SG EC2](bukti-final/F14b_sg-ec2-inbound.png)
+
+**Cek RDS tidak publik.** Konsol: tab Connectivity menunjukkan *Internet access gateway: Disabled*.
+
+![RDS konektivitas dan SG](bukti-final/F15c_rds-konektivitas-sg.png)
+
+Dari luar AWS (laptop), endpoint harus me-resolve ke IP privat dan port 3306 tidak terjangkau:
+
+```bash
+dig +short supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com   # hasil: 10.16.30.155 (10.x, privat)
+nc -vz -w 5 supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com 3306   # gagal/timeout dari internet
+```
+
+**Perketat `DBSecurityGroup`.** Aturan bawaan lab mengizinkan MySQL/Aurora 3306 dari `0.0.0.0/0` (RDS tidak publik, tetapi host mana pun di LabVPC bisa menjangkau database):
+
+![DBSecurityGroup sebelum](bukti-final/F15d1_sg-rds-sebelum.png)
+
+EC2 → Security Groups → `DBSecurityGroup` (sg-039f065d09dd56271) → Edit inbound rules: **hapus** aturan `0.0.0.0/0` lalu **tambah** MySQL/Aurora 3306 dengan source = SG EC2 `sg-0f3affef7888ed52d` (`Ec2AppNodeSecurityGroup`), deskripsi "MySQL hanya dari EC2 app". Konsol mewajibkan hapus + tambah karena aturan berbasis CIDR tidak bisa diubah menjadi referensi SG di tempat.
+
+![DBSecurityGroup sesudah](bukti-final/F15d2_sg-rds-sesudah.png)
+
+Verifikasi: karena SG bersifat stateful, koneksi lama tidak membuktikan apa pun; restart container agar membuat koneksi DB baru:
+
+```bash
+docker restart ticket-service && sleep 8 && curl -s localhost:8080/health
+# status ok, database mysql, db_tls_cipher TLS_AES_256_GCM_SHA384, tickets 1
+```
+
+![Health setelah SG diperketat](bukti-final/F15d3_health-setelah-sg.png)
+
+**Temuan: automated backup RDS Disabled.** Backup window Disabled, 0 snapshot (konfigurasi lab; tidak ada snapshot yang dibuat). Konsekuensi: tidak ada point-in-time recovery untuk database lab ini. Di akun nyata aktifkan automated backup (misalnya retensi 7 hari) dan Multi-AZ.
+
+![RDS backup Disabled](bukti-final/F15e_rds-backup.png)
 
 ### 2. Pasang Docker dan klien MySQL (EC2 Instance Connect, user `ubuntu`)
 ```bash
@@ -135,7 +171,7 @@ Dari browser laptop (IP yang diizinkan SG): `http://<ip-publik>:8080/docs` dan `
 
 ## Pengujian
 
-Semua pengujian di bawah sudah dijalankan dan lulus (kecuali bukti F15c yang masih menunggu); hasil lengkap ada di tabel di [`../README.md`](../README.md#pengujian). Jalankan dari EC2 di root repo, dengan container v2 berjalan.
+Semua pengujian di bawah sudah dijalankan dan lulus ; hasil lengkap ada di tabel di [`../README.md`](../README.md#pengujian). Jalankan dari EC2 di root repo, dengan container v2 berjalan.
 
 ### Persistensi data (F09)
 ```bash
@@ -219,7 +255,7 @@ GitHub Actions (`.github/workflows/test.yml`) menjalankan perintah yang sama pad
 | Laptop tidak bisa mengakses `:8080` | IP berubah. Edit rule 8080 → *My IP* |
 | `Unable to locate credentials` / `ExpiredToken` saat push | Salin kredensial baru dari AWS Details (berganti tiap sesi lab) |
 | Konsol logout sendiri | Klik **AWS** di halaman lab lagi; resource tetap ada |
-| `/health` 503 `degraded` | RDS tidak terjangkau: cek `DB_HOST` di env file, security group RDS (3306 dari VPC), dan `docker logs ticket-service`. Pastikan tidak ada aturan iptables sisa dari uji recovery (`sudo iptables -L DOCKER-USER -n`) |
+| `/health` 503 `degraded` | RDS tidak terjangkau: cek `DB_HOST` di env file, security group RDS (3306 dari SG EC2 `sg-0f3affef7888ed52d`), dan `docker logs ticket-service`. Pastikan tidak ada aturan iptables sisa dari uji recovery (`sudo iptables -L DOCKER-USER -n`) |
 | Container keluar saat start dengan "DB_SSL_CA file not found" atau "DB_PASSWORD is empty" | Periksa `~/ticket-service.env` dan pastikan dijalankan dengan `--env-file` |
 | `ERROR 1045 Access denied` untuk `ticket_app` | Password salah, atau koneksi tanpa TLS (akun `REQUIRE SSL`); pakai `--ssl-mode=VERIFY_IDENTITY --ssl-ca=global-bundle.pem` |
 | `kill -9` tidak memicu restart | Pastikan yang dimatikan PID proses di host (`docker inspect -f '{{.State.Pid}}'`), bukan `docker kill` |
