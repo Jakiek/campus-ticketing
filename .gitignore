@@ -5,3 +5,7 @@ __pycache__/
 .env
 .aws/
 *.zip
+*.pem
+.DS_Store
+*.env
+!.env.example

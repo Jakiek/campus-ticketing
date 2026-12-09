@@ -4,15 +4,20 @@ FROM public.ecr.aws/docker/library/python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DB_PATH=/data/tickets.db \
-    APP_VERSION=v1
+    DB_SSL_CA=/etc/ssl/rds/global-bundle.pem \
+    APP_VERSION=v2
+# DB_HOST / DB_USER / DB_PASSWORD etc. are NOT baked in: pass them at run time (--env-file).
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Public Amazon RDS CA bundle (not a secret) so the app can verify the RDS TLS certificate
+ADD --chmod=0644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds/global-bundle.pem
+
 COPY app/ ./app/
 
-# Run as a non-root user; /data is the volume for the SQLite database
+# Run as a non-root user; /data is only used by the SQLite fallback (DB_HOST empty)
 RUN useradd --create-home --uid 1001 appuser \
     && mkdir -p /data && chown appuser:appuser /data
 USER appuser
