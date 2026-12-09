@@ -2,11 +2,11 @@
 # Tag the local image and push it to the private ECR repository "ticket-service".
 # Credentials: an instance profile if available, otherwise temporary lab session
 # credentials in ~/.aws/credentials (remove them after pushing).
-# Usage: ./scripts/push-to-ecr.sh [tag]   (default v1)
+# Usage: ./scripts/push-to-ecr.sh [tag]   (default v2)
 set -euo pipefail
 REGION="${AWS_REGION:-us-east-1}"
 REPO=ticket-service
-TAG="${1:-v1}"
+TAG="${1:-v2}"
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 REGISTRY="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
@@ -20,8 +20,8 @@ echo "== docker login"
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
 
 echo "== tag & push"
-docker tag "ticket-service:v1" "$REGISTRY/$REPO:$TAG"
-docker tag "ticket-service:v1" "$REGISTRY/$REPO:latest"
+docker tag "ticket-service:$TAG" "$REGISTRY/$REPO:$TAG"
+docker tag "ticket-service:$TAG" "$REGISTRY/$REPO:latest"
 docker push "$REGISTRY/$REPO:$TAG"
 docker push "$REGISTRY/$REPO:latest"
 
