@@ -13,7 +13,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Public Amazon RDS CA bundle (not a secret) so the app can verify the RDS TLS certificate
-ADD --chmod=0644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds/global-bundle.pem
+# (no ADD --chmod: it needs BuildKit, which the Ubuntu docker.io package may lack)
+ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds/global-bundle.pem
+RUN chmod 0644 /etc/ssl/rds/global-bundle.pem
 
 COPY app/ ./app/
 

@@ -88,6 +88,10 @@ def build_engine(env=None) -> Engine:
             "ssl_ca": ca,
             "ssl_verify_cert": True,
             "ssl_verify_identity": True,
+            # Bounded waits so a lost database makes /health answer 503 quickly instead of hanging
+            "connect_timeout": 5,
+            "read_timeout": 10,
+            "write_timeout": 10,
         },
     )
 
