@@ -150,6 +150,7 @@ Screenshot final disimpan di `docs/bukti-final/` (file ditambahkan setelah pengu
 | F14 | Konsol EC2 | [F14_console-ec2.png](docs/bukti-final/F14_console-ec2.png) |
 | F15a | Konsol RDS: daftar database | [F15a_console-rds-list.png](docs/bukti-final/F15a_console-rds-list.png) |
 | F15b | Konsol RDS: connectivity | [F15b_console-rds-connectivity.png](docs/bukti-final/F15b_console-rds-connectivity.png) |
+| F15c | Konsol RDS: backup dan akses publik | [F15c_rds-backup.png](docs/bukti-final/F15c_rds-backup.png) |
 | F16 | GitHub Actions CI | [F16_github-actions-ci.png](docs/bukti-final/F16_github-actions-ci.png) |
 
 Bukti Week 12 (v1): B01 sampai B11 di [`docs/bukti-aws/`](docs/bukti-aws/) (sesi lab, ECR, EC2, security group, build/run, smoke test, Swagger, push dan redeploy dari ECR).
