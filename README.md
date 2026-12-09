@@ -115,13 +115,13 @@ Ringkasan; versi lengkap ada di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 | Hak akses user + login tanpa TLS | `SHOW GRANTS FOR ticket_app`; login tanpa TLS | Hanya SELECT/INSERT/UPDATE/DELETE di `campus_ticketing.*`; login tanpa TLS ditolak | Grants sesuai; tanpa TLS ditolak (ERROR 1045) | PASS | F02a, F02b |
 | Build dan run v2 terhubung ke RDS | `./scripts/build-and-run.sh` | Container berjalan; `/health` 200 dengan `database: mysql` dan `db_tls_cipher` | Container v2 berjalan, `/health` melaporkan `mysql` dan cipher `TLS_AES_256_GCM_SHA384` | PASS | F03 |
 | CRUD smoke test terhadap RDS | `./scripts/smoke-test.sh` | 200, 201, 200, 200, 200, 204, 404 | 200, 201, 200, 200, 200, 204, 404 | PASS | F04 |
-| Push v2 ke ECR dan deploy ulang dari ECR | `./scripts/push-to-ecr.sh v2`; `./scripts/run-from-ecr.sh v2` | Tag `v2` ada di ECR; container berjalan dari image ECR | TODO | TODO | F05, F06, F07 |
+| Push v2 ke ECR dan deploy ulang dari ECR | `./scripts/push-to-ecr.sh v2`; `./scripts/run-from-ecr.sh v2` | Tag `v2` ada di ECR; container berjalan dari image ECR | `v2` dan `latest` (62,5 MB, digest `sha256:57b1c8e2…`) ada di ECR bersama `v1`; image lokal dihapus, di-pull ulang dari ECR, `/health` 200 dengan `mysql` + TLS; kredensial lab lalu dihapus (`docker logout`, `rm ~/.aws/credentials`) | PASS | F05, F06, F07, F07b |
 | Akses publik via Swagger | Browser ke `http://<ip-publik>:8080/docs` dari IP pemilik | Swagger UI tampil | TODO | TODO | F08 |
-| Persistensi data | `./scripts/test-persistence.sh` (hapus container, buat baru, baca tiket yang sama) | Tiket identik sebelum dan sesudah container diganti | TODO | TODO | F09 |
-| Recovery (a): crash proses | `./scripts/test-recovery.sh`: `kill -9` proses app di host | Restart policy Docker menjalankan ulang container, `/health` 200 | TODO | TODO | F10 |
-| Recovery (b): RDS tidak terjangkau | `./scripts/test-recovery.sh`: aturan iptables di DOCKER-USER menolak RDS:3306, lalu dihapus | `/health` 503 `degraded` saat gangguan, 200 lagi setelah aturan dihapus, tanpa restart container | TODO | TODO | F10 |
+| Persistensi data | `./scripts/test-persistence.sh` (hapus container, buat baru, baca tiket yang sama) | Tiket identik sebelum dan sesudah container diganti | Tiket id 2 (status `IN_PROGRESS`) dibuat; container `3bce9c124958` dihapus dan diganti container baru `e0d5d2e34f08` tanpa volume; `GET /tickets/2` mengembalikan JSON identik (5/5 PASS) | PASS | F09 |
+| Recovery (a): crash proses | `./scripts/test-recovery.sh`: `kill -9` proses app di host | Restart policy Docker menjalankan ulang container, `/health` 200 | SIGKILL ke PID host; `RestartCount` 0 → 1, `/health` 200 lagi setelah ~3 detik, tiket uji tetap terbaca | PASS | F10 |
+| Recovery (b): RDS tidak terjangkau | `./scripts/test-recovery.sh`: aturan iptables di DOCKER-USER menolak RDS:3306, lalu dihapus | `/health` 503 `degraded` saat gangguan, 200 lagi setelah aturan dihapus, tanpa restart container | Trafik ke RDS (10.16.30.155:3306) ditolak: `/health` 503 `degraded` (`OperationalError`), container tetap berjalan; setelah aturan dihapus `/health` 200 tanpa restart dan tiket tetap terbaca (7/7 PASS bersama skenario a) | PASS | F10 |
 | Reboot EC2 | `./scripts/check-after-reboot.sh` sebelum dan sesudah `sudo reboot` | Container naik sendiri, `/health` 200, data tetap ada | TODO | TODO | F11a, F11b |
-| Keamanan dan validasi input | `./scripts/test-security.sh` | Input salah menghasilkan 4xx (bukan 5xx), SQL injection tersimpan literal, container uid 1001, TLS aktif, tidak ada rahasia di git | TODO | TODO | F12 |
+| Keamanan dan validasi input | `./scripts/test-security.sh` | Input salah menghasilkan 4xx (bukan 5xx), SQL injection tersimpan literal, container uid 1001, TLS aktif, tidak ada rahasia di git | 18/18 PASS: 6 input tidak valid → 422, PUT kosong → 400, id tak dikenal → 404; judul `x'); DROP TABLE tickets;--` tersimpan dan dikembalikan apa adanya, tabel tetap utuh; container uid 1001; `DB_PASSWORD` hanya dari `--env-file`; cipher `TLS_AES_256_GCM_SHA384`; tidak ada `.env`/`.pem` di git | PASS | F12 |
 | Blokir IP lain | Dari AWS CloudShell: `curl --max-time 10 http://<ip-publik>:8080/health` | Timeout (SG memblokir) | TODO | TODO | F13 |
 | Unit test dan CI | `python -m unittest discover -s tests -v`; GitHub Actions | 15 test lulus | Lokal: 15 test lulus. CI: TODO | TODO | F16 |
 
@@ -139,6 +139,7 @@ Screenshot final disimpan di `docs/bukti-final/` (file ditambahkan setelah pengu
 | F05 | Push v2 ke ECR | [F05_push-v2-ke-ecr.png](docs/bukti-final/F05_push-v2-ke-ecr.png) |
 | F06 | Konsol ECR: image v2 | [F06_ecr-console-v2.png](docs/bukti-final/F06_ecr-console-v2.png) |
 | F07 | Deploy ulang dari ECR | [F07_redeploy-dari-ecr.png](docs/bukti-final/F07_redeploy-dari-ecr.png) |
+| F07b | Kredensial lab dihapus setelah push/pull | [F07b_hapus-kredensial.png](docs/bukti-final/F07b_hapus-kredensial.png) |
 | F08 | Swagger UI via IP publik | [F08_swagger-ip-publik.png](docs/bukti-final/F08_swagger-ip-publik.png) |
 | F09 | Uji persistensi | [F09_uji-persistensi.png](docs/bukti-final/F09_uji-persistensi.png) |
 | F10 | Uji recovery (crash dan RDS tidak terjangkau) | [F10_uji-recovery.png](docs/bukti-final/F10_uji-recovery.png) |
