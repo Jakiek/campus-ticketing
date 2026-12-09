@@ -1,31 +1,59 @@
 # Campus Facility Ticketing on AWS (Track B: Containers)
 
-Proyek individu Cloud Computing, **Week 12: Design & AWS Setup**.
-**Track B: Amazon EC2 + Docker + Amazon ECR** di **AWS Academy Lab Project** (us-east-1).
+Proyek akhir individu Cloud Computing: REST API pelaporan kerusakan fasilitas kampus (`ticket-service`, FastAPI) yang berjalan di **Docker pada Amazon EC2**, image disimpan di **Amazon ECR**, dan data disimpan di **Amazon RDS for MySQL** (koneksi TLS terverifikasi), di **AWS Academy Learner Lab** (us-east-1).
+
+Video demo: <TODO_VIDEO_URL>
+
+## Masalah yang diselesaikan
 
 Mahasiswa dan staf melaporkan kerusakan fasilitas kampus (AC, listrik, jaringan, proyektor, furnitur) sebagai **tiket**. Teknisi memperbarui status tiket sampai selesai. Selama ini laporan masuk lewat chat atau lisan, sehingga mudah hilang dan tidak bisa dilacak.
 
-![Architecture](docs/architecture.png)
+## Arsitektur as-built
 
-## Services
+![Arsitektur](docs/architecture.png)
 
-| Service | Status Week 12 | Fungsi | Port |
+**Alur request (1 → 3).** Pengguna mengirim HTTP ke IP publik EC2 port 8080. Security group hanya mengizinkan IP pemilik, sehingga klien lain (mis. AWS CloudShell) mengalami timeout. Port host 8080 diteruskan Docker ke port 8000 di container `ticket-service`. Aplikasi memvalidasi input (pydantic), lalu membaca/menulis ke RDS MySQL `supplierdb` (database `campus_ticketing`) lewat port 3306 dengan TLS yang diverifikasi terhadap CA bundle RDS. Respons JSON kembali ke pengguna (200/201/204, 404, 422). Jika RDS tidak terjangkau, `/health` menjawab 503 `degraded`, tanpa container crash.
+
+**Alur deploy (A → D).** A: `git clone` repo GitHub di EC2 (lewat EC2 Instance Connect). B: `docker build` image `ticket-service:v2`. C: `docker push` ke repo ECR privat `ticket-service` memakai kredensial sesi lab sementara. D: `docker pull` dari ECR lalu `docker run --env-file ~/ticket-service.env` (restart policy `unless-stopped`). Kredensial dihapus setelah push/pull. GitHub Actions menjalankan unit test pada setiap push.
+
+## Layanan AWS yang digunakan
+
+| Service | Peran | Konfigurasi | Alasan & trade-off |
 |---|---|---|---|
-| `ticket-service` | ✅ **Dibangun** (Docker image, di ECR) | CRUD tiket, REST API + Swagger UI | 8080 (host) → 8000 (container) |
-| `notification-service` | 🗓️ Direncanakan | Notifikasi email saat status tiket berubah (Amazon SNS) | 8081 (internal) |
+| **Amazon EC2** | Menjalankan container API | `MonolithicAppServer` (instance bawaan lab), t2.micro, Ubuntu 20.04, IP privat 10.16.10.197, tanpa IAM instance role | Dipakai karena `ec2:RunInstances` diblokir lab. **Trade-off:** satu instance = *single point of failure*; tanpa ALB/Auto Scaling (butuh instance baru), jadi tidak ada failover atau scale-out otomatis. t2.micro (1 vCPU, 1 GB RAM) cukup untuk beban demo, bukan produksi. Pemulihan hanya lewat restart policy Docker. |
+| **Docker (di EC2)** | Packaging dan runtime aplikasi | Image `ticket-service` (Python 3.12-slim, FastAPI, uvicorn), user non-root uid 1001, HEALTHCHECK, port 8080 → 8000, `--restart unless-stopped`, env file `~/ticket-service.env` | Image yang sama berjalan di laptop, EC2, dan dari ECR (reproducible); rahasia tidak masuk image. **Trade-off:** orkestrasi manual (tanpa ECS/EKS): deploy dan rollback dilakukan dengan skrip, tidak ada rolling update, ada downtime singkat saat container diganti. ECS tidak dipilih karena layanan orkestrasi/instance baru dibatasi lab dan karena skala proyek kecil. |
+| **Amazon ECR** | Registry image privat | Repo `ticket-service`, tag `v1` (Week 12), `v2` (final), `latest`; Mutable, enkripsi AES-256 | Penyimpanan image terkelola yang terintegrasi dengan IAM dan dekat dengan EC2. **Trade-off:** tag Mutable berarti `latest` dan `v2` bisa tertimpa (tag immutable lebih aman); biaya penyimpanan kecil tetapi tidak nol. Docker Hub publik tidak dipilih agar image tetap privat. |
+| **Amazon RDS for MySQL** | Penyimpanan data tiket | Instance `supplierdb` milik lab, MySQL Community 8.4.11, db.t3.micro, single-AZ us-east-1a, tidak publik. Database `campus_ticketing`, tabel `tickets`, user `ticket_app` (hanya `SELECT, INSERT, UPDATE, DELETE`, `REQUIRE SSL`) | Data terpisah dari instance aplikasi: container/EC2 bisa dibuang tanpa kehilangan data, ada backup otomatis terkelola RDS, dan skema relasional cocok untuk tiket. **Trade-off:** single-AZ db.t3.micro berarti **tanpa failover Multi-AZ** (gangguan AZ = layanan down); instance dibagi dengan database lab lain (`COFFEE`, `inventory`, tidak disentuh) sehingga kapasitas bersama dan kami tidak mengatur konfigurasi instance. SQLite di Docker volume (Week 12) lebih sederhana dan gratis tetapi mengikat data ke satu instance/volume. DynamoDB diblokir lab. |
+| **VPC + Security Group** | Isolasi jaringan dan firewall | LabVPC, Public Subnet1, SG lab: 22 dan 80 dari lab, **8080 hanya dari IP pemilik**; RDS tidak publik | Port aplikasi tidak terbuka ke internet. **Trade-off:** pembatasan ke satu IP aman tetapi harus diperbarui bila IP berubah, dan pengguna lain tidak bisa mengakses; EC2 berada di public subnet (bukan private + NAT/ALB) karena struktur VPC dikelola lab. |
+| **IAM (kredensial sesi lab)** | Autentikasi push/pull ECR | Kredensial sementara AWS Academy di `~/.aws/credentials`, hanya saat push/pull, lalu dihapus bersama `docker logout` | EC2 tidak punya instance profile, jadi satu-satunya cara ke ECR adalah kredensial sesi. **Trade-off:** manual dan kedaluwarsa tiap sesi (tidak bisa otomatisasi CI/CD ke ECR); kelebihannya tidak ada kredensial jangka panjang tersimpan. |
+| **AWS CloudShell** | Klien uji dari IP lain | Dipakai untuk `curl --max-time 10 http://<ip-publik>:8080/health` | Membuktikan bahwa security group memblokir IP selain milik saya (hasil diharapkan: timeout). **Trade-off:** hanya bukti manual satu kali, bukan bagian dari runtime. |
 
-## Arsitektur
+## Keputusan desain & alternatif
 
-| Komponen | Layanan / tools | Konfigurasi |
-|---|---|---|
-| Compute | Amazon EC2 | `MonolithicAppServer` (instance bawaan lab), t2.micro, Ubuntu 20.04, Docker 26 |
-| Container | Docker | `ticket-service` (Python 3.12, FastAPI, uvicorn), non-root user, healthcheck |
-| Registry | Amazon ECR (private) | repo `ticket-service`, tag `v1` + `latest`, AES-256 |
-| Storage | SQLite di Docker volume `ticket-data` | data tetap ada walaupun container diganti |
-| Network | LabVPC, Public Subnet1, security group lab | ditambah rule TCP 8080 hanya dari IP saya (22 dan 80 sudah ada dari lab) |
-| IAM | Kredensial sesi sementara AWS Academy | hanya dipasang saat push/pull ECR, lalu dihapus (`rm ~/.aws/credentials`, `docker logout`) |
+| Topik | Rencana Week 12 | Final (as-built) | Alasan |
+|---|---|---|---|
+| Penyimpanan | SQLite di Docker volume `ticket-data` | Amazon RDS MySQL (SQLAlchemy Core; SQLite tetap jadi fallback lokal) | Data lepas dari siklus hidup container/instance; backup terkelola; lebih dekat ke arsitektur produksi. |
+| Compute | EC2 + Docker, lalu pindah ke ECS + ALB | EC2 + Docker saja | Lab memblokir `RunInstances` (tidak bisa membuat instance untuk ALB/ASG) dan menyediakan EC2 bawaan; ECS tidak dipakai agar tetap sederhana dan dapat diverifikasi. |
+| Serverless (Lambda + DynamoDB) | Dipertimbangkan sebagai alternatif | Tidak dipakai | Lambda dan DynamoDB diblokir kebijakan lab (lihat `docs/DEPLOYMENT.md`). |
+| Database | Amazon RDS | RDS `supplierdb` milik lab, dengan database dan user sendiri | Instance disediakan lab (kami tidak membuatnya); database terpisah + user least-privilege menjaga isolasi dari database lab lain. |
+| `notification-service` | Service kedua (SNS email) di Week 13 | **Tidak dibangun** (future work) | Keterbatasan lingkup dan waktu; SNS kemungkinan juga diblokir lab sehingga fitur tidak bisa diverifikasi. Folder dan rancangannya dipertahankan di `notification-service/README.md`. |
+| CI/CD | GitHub Actions build + push ke ECR | GitHub Actions hanya menjalankan unit test | EC2 tidak punya IAM role dan kredensial lab berganti tiap sesi, jadi push ke ECR dilakukan manual dengan skrip. |
 
-## Data entity: `Ticket`
+## Endpoint API (`ticket-service` v2)
+
+| Method | Path | Sukses | Error |
+|---|---|---|---|
+| `POST` | `/tickets` | 201 + tiket baru | 422 validasi |
+| `GET` | `/tickets` (filter `?status=&category=`) | 200 `{count, items}` | 422 filter tidak valid |
+| `GET` | `/tickets/{id}` | 200 | 404 · 422 id bukan integer |
+| `PUT` | `/tickets/{id}`, mis. `{"status":"IN_PROGRESS","assignee":"Pak Budi"}` | 200 + tiket terbaru | 400 body kosong · 404 · 422 |
+| `DELETE` | `/tickets/{id}` | 204 | 404 |
+| `GET` | `/health` | 200 `{"status":"ok","service","version":"v2","container","database":"mysql","db_tls_cipher","tickets":<jumlah>}` | 503 `{"status":"degraded",...,"error"}` bila RDS tidak terjangkau |
+| `GET` | `/docs` | Swagger UI | n/a |
+
+## Data model: `Ticket`
+
+Tabel `tickets` di database `campus_ticketing` (skema: [`db/schema.sql`](db/schema.sql)).
 
 | Field | Tipe | Aturan |
 |---|---|---|
@@ -40,76 +68,152 @@ Mahasiswa dan staf melaporkan kerusakan fasilitas kampus (AC, listrik, jaringan,
 | `assignee` | TEXT | Teknisi yang menangani |
 | `createdAt`, `updatedAt` | TEXT (ISO 8601) | Otomatis |
 
-## CRUD endpoints (`ticket-service`)
+## Keamanan
 
-| Operasi | Method & path | Sukses | Error |
-|---|---|---|---|
-| **Create** | `POST /tickets` | 201 + tiket baru | 422 validasi |
-| **Read** | `GET /tickets` (filter `?status=&category=`) · `GET /tickets/{id}` | 200 | 404 |
-| **Update** | `PUT /tickets/{id}`, mis. `{"status":"IN_PROGRESS","assignee":"Pak Budi"}` | 200 + tiket terbaru | 400 kosong · 404 · 422 |
-| **Delete** | `DELETE /tickets/{id}` | 204 | 404 |
+- **TLS ke database terverifikasi** (`VERIFY_IDENTITY`): CA bundle global RDS dimasukkan ke image; cipher yang terpantau `TLS_AES_256_GCM_SHA384` (tampil di `/health`).
+- **`REQUIRE SSL`** pada user `ticket_app`: login tanpa TLS ditolak (ERROR 1045).
+- **Least privilege di database:** `ticket_app` hanya `SELECT, INSERT, UPDATE, DELETE` pada `campus_ticketing.*` (tanpa CREATE/DROP/ALTER, tanpa akses ke database lab lain). Skema dibuat oleh admin.
+- **Rahasia hanya di `~/ticket-service.env`** (chmod 600, di luar repo), disuntikkan lewat `--env-file`; tidak ada di git maupun di image. `.env.example` hanya berisi placeholder.
+- **Container non-root** (uid 1001) dengan HEALTHCHECK.
+- **Security group:** 8080 hanya dari IP pemilik; RDS tidak publik (hanya terjangkau dari dalam VPC).
+- **Kredensial lab dihapus** setelah push/pull ECR (`rm ~/.aws/credentials`, `docker logout`); EC2 tanpa IAM role.
+- **Query berparameter** lewat SQLAlchemy Core (SQL injection tersimpan sebagai teks biasa) dan **validasi pydantic** (input tidak valid menghasilkan 422, bukan 500).
 
-Tambahan: `GET /health` (status + jumlah tiket) dan `GET /docs` (Swagger UI).
+## Langkah deployment
+
+Ringkasan; versi lengkap ada di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+1. **Setup database (sekali, sebagai admin, lewat TLS)** dari EC2. Ganti `CHANGE_ME` di `db/create-app-user.sql` dengan password asli (jangan di-commit):
+   ```bash
+   curl -sO https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+   H=supplierdb.csp3bn4afy4i.us-east-1.rds.amazonaws.com
+   mysql -h $H -u admin -p --ssl-mode=VERIFY_IDENTITY --ssl-ca=global-bundle.pem < db/create-app-user.sql
+   mysql -h $H -u admin -p --ssl-mode=VERIFY_IDENTITY --ssl-ca=global-bundle.pem < db/schema.sql
+   ```
+2. **Buat env file** di luar repo:
+   ```bash
+   cp .env.example ~/ticket-service.env && chmod 600 ~/ticket-service.env
+   nano ~/ticket-service.env     # isi DB_PASSWORD milik ticket_app
+   ```
+3. **Clone repo** di EC2 (setelah Docker terpasang, lihat DEPLOYMENT.md):
+   ```bash
+   git clone https://github.com/Jakiek/campus-ticketing.git && cd campus-ticketing
+   ```
+4. **Build dan jalankan v2:** `./scripts/build-and-run.sh`
+5. **Smoke test:** `./scripts/smoke-test.sh` (harapan: 200, 201, 200, 200, 200, 204, 404).
+6. **Push ke ECR** (tempel kredensial sesi lab ke `~/.aws/credentials` dulu): `./scripts/push-to-ecr.sh v2`
+7. **Deploy ulang dari ECR:** `./scripts/run-from-ecr.sh v2`
+8. **Hapus kredensial:** `rm ~/.aws/credentials && docker logout <account>.dkr.ecr.us-east-1.amazonaws.com`
+
+## Pengujian
+
+`TODO` berarti belum dijalankan; hasil aktual diisi setelah pengujian beserta buktinya.
+
+| Skenario | Cara | Hasil yang diharapkan | Hasil aktual | Status | Bukti |
+|---|---|---|---|---|---|
+| Koneksi TLS EC2 → RDS | `mysql --ssl-mode=VERIFY_IDENTITY --ssl-ca=global-bundle.pem` dari EC2 | Terhubung, cipher TLS aktif | Terhubung dengan `VERIFY_IDENTITY`, cipher `TLS_AES_256_GCM_SHA384` | PASS | F01 |
+| Hak akses user + login tanpa TLS | `SHOW GRANTS FOR ticket_app`; login tanpa TLS | Hanya SELECT/INSERT/UPDATE/DELETE di `campus_ticketing.*`; login tanpa TLS ditolak | Grants sesuai; tanpa TLS ditolak (ERROR 1045) | PASS | F02a, F02b |
+| Build dan run v2 terhubung ke RDS | `./scripts/build-and-run.sh` | Container berjalan; `/health` 200 dengan `database: mysql` dan `db_tls_cipher` | Container v2 berjalan, `/health` melaporkan `mysql` dan cipher `TLS_AES_256_GCM_SHA384` | PASS | F03 |
+| CRUD smoke test terhadap RDS | `./scripts/smoke-test.sh` | 200, 201, 200, 200, 200, 204, 404 | 200, 201, 200, 200, 200, 204, 404 | PASS | F04 |
+| Push v2 ke ECR dan deploy ulang dari ECR | `./scripts/push-to-ecr.sh v2`; `./scripts/run-from-ecr.sh v2` | Tag `v2` ada di ECR; container berjalan dari image ECR | TODO | TODO | F05, F06, F07 |
+| Akses publik via Swagger | Browser ke `http://<ip-publik>:8080/docs` dari IP pemilik | Swagger UI tampil | TODO | TODO | F08 |
+| Persistensi data | `./scripts/test-persistence.sh` (hapus container, buat baru, baca tiket yang sama) | Tiket identik sebelum dan sesudah container diganti | TODO | TODO | F09 |
+| Recovery (a): crash proses | `./scripts/test-recovery.sh`: `kill -9` proses app di host | Restart policy Docker menjalankan ulang container, `/health` 200 | TODO | TODO | F10 |
+| Recovery (b): RDS tidak terjangkau | `./scripts/test-recovery.sh`: aturan iptables di DOCKER-USER menolak RDS:3306, lalu dihapus | `/health` 503 `degraded` saat gangguan, 200 lagi setelah aturan dihapus, tanpa restart container | TODO | TODO | F10 |
+| Reboot EC2 | `./scripts/check-after-reboot.sh` sebelum dan sesudah `sudo reboot` | Container naik sendiri, `/health` 200, data tetap ada | TODO | TODO | F11a, F11b |
+| Keamanan dan validasi input | `./scripts/test-security.sh` | Input salah menghasilkan 4xx (bukan 5xx), SQL injection tersimpan literal, container uid 1001, TLS aktif, tidak ada rahasia di git | TODO | TODO | F12 |
+| Blokir IP lain | Dari AWS CloudShell: `curl --max-time 10 http://<ip-publik>:8080/health` | Timeout (SG memblokir) | TODO | TODO | F13 |
+| Unit test dan CI | `python -m unittest discover -s tests -v`; GitHub Actions | 15 test lulus | Lokal: 15 test lulus. CI: TODO | TODO | F16 |
+
+## Bukti (evidence)
+
+Screenshot final disimpan di `docs/bukti-final/` (file ditambahkan setelah pengujian). Bukti Week 12 (B01 sampai B11) ada di [`docs/bukti-aws/`](docs/bukti-aws/) dan dirujuk di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#week-12-v1).
+
+| ID | Bukti | File |
+|---|---|---|
+| F01 | Koneksi TLS EC2 → RDS (`VERIFY_IDENTITY`) | [F01_tls-ec2-ke-rds.png](docs/bukti-final/F01_tls-ec2-ke-rds.png) |
+| F02a | `SHOW GRANTS` user `ticket_app` | [F02a_grants-ticket-app.png](docs/bukti-final/F02a_grants-ticket-app.png) |
+| F02b | Login tanpa TLS ditolak (ERROR 1045) | [F02b_tanpa-tls-ditolak.png](docs/bukti-final/F02b_tanpa-tls-ditolak.png) |
+| F03 | Build dan run v2 terhubung ke RDS | [F03_build-run-v2-rds.png](docs/bukti-final/F03_build-run-v2-rds.png) |
+| F04 | Smoke test CRUD terhadap RDS | [F04_smoke-test-crud-rds.png](docs/bukti-final/F04_smoke-test-crud-rds.png) |
+| F05 | Push v2 ke ECR | [F05_push-v2-ke-ecr.png](docs/bukti-final/F05_push-v2-ke-ecr.png) |
+| F06 | Konsol ECR: image v2 | [F06_ecr-console-v2.png](docs/bukti-final/F06_ecr-console-v2.png) |
+| F07 | Deploy ulang dari ECR | [F07_redeploy-dari-ecr.png](docs/bukti-final/F07_redeploy-dari-ecr.png) |
+| F08 | Swagger UI via IP publik | [F08_swagger-ip-publik.png](docs/bukti-final/F08_swagger-ip-publik.png) |
+| F09 | Uji persistensi | [F09_uji-persistensi.png](docs/bukti-final/F09_uji-persistensi.png) |
+| F10 | Uji recovery (crash dan RDS tidak terjangkau) | [F10_uji-recovery.png](docs/bukti-final/F10_uji-recovery.png) |
+| F11a | Sebelum reboot EC2 | [F11a_sebelum-reboot.png](docs/bukti-final/F11a_sebelum-reboot.png) |
+| F11b | Setelah reboot EC2 | [F11b_setelah-reboot.png](docs/bukti-final/F11b_setelah-reboot.png) |
+| F12 | Uji keamanan | [F12_uji-keamanan.png](docs/bukti-final/F12_uji-keamanan.png) |
+| F13 | SG memblokir IP lain (CloudShell timeout) | [F13_sg-blokir-ip-lain.png](docs/bukti-final/F13_sg-blokir-ip-lain.png) |
+| F14 | Konsol EC2 | [F14_console-ec2.png](docs/bukti-final/F14_console-ec2.png) |
+| F15a | Konsol RDS: daftar database | [F15a_console-rds-list.png](docs/bukti-final/F15a_console-rds-list.png) |
+| F15b | Konsol RDS: connectivity | [F15b_console-rds-connectivity.png](docs/bukti-final/F15b_console-rds-connectivity.png) |
+| F16 | GitHub Actions CI | [F16_github-actions-ci.png](docs/bukti-final/F16_github-actions-ci.png) |
+
+Bukti Week 12 (v1): B01 sampai B11 di [`docs/bukti-aws/`](docs/bukti-aws/) (sesi lab, ECR, EC2, security group, build/run, smoke test, Swagger, push dan redeploy dari ECR).
+
+## Menjalankan lokal
+
+Tanpa `DB_HOST`, aplikasi memakai SQLite (fallback untuk pengembangan dan unit test).
+
+```bash
+cd ticket-service
+pip install -r requirements.txt httpx
+python -m unittest discover -s tests -v                       # 15 test
+DB_PATH=./local.db uvicorn app.main:app --port 8080          # lalu ../scripts/smoke-test.sh
+```
+
+Dengan Docker (di EC2, memakai `~/ticket-service.env` bila ada): `./scripts/build-and-run.sh` dari root repo.
+
+## Cleanup
+
+Lakukan setelah penilaian selesai.
+
+1. Hapus tiket uji: `curl -X DELETE http://localhost:8080/tickets/<id>` (atau lewat `/docs`).
+2. Hentikan dan hapus container: `docker rm -f ticket-service`
+3. Hapus kredensial dan konfigurasi: `rm ~/.aws/credentials ~/ticket-service.env`, lalu `docker logout <account>.dkr.ecr.us-east-1.amazonaws.com`
+4. (Opsional) sebagai admin: `DROP DATABASE campus_ticketing;` dan `DROP USER 'ticket_app'@'%';`
+5. Hapus image/repo ECR: `aws ecr delete-repository --repository-name ticket-service --force --region us-east-1`
+6. Hapus rule 8080 dari security group (EC2 → Security → Edit inbound rules).
+7. **End Lab** di halaman AWS Academy (jangan *Reset*).
+
+`supplierdb` dan `MonolithicAppServer` milik lab, jadi **tidak dihapus**.
+
+## Biaya
+
+Memakai EC2 dan RDS bawaan lab (tanpa instance tambahan), sehingga biaya tambahan hanya penyimpanan ECR (< $0.10/bulan). Semua berjalan di kredit Learner Lab; lab di-**End** setiap selesai bekerja.
 
 ## Struktur repo
 
 ```
 .
 ├── ticket-service/
-│   ├── app/main.py          # FastAPI app + SQLite
-│   ├── Dockerfile           # python:3.12-slim (ECR Public), non-root, HEALTHCHECK
+│   ├── app/main.py          # FastAPI app (endpoint, validasi)
+│   ├── app/db.py            # SQLAlchemy Core: MySQL/RDS (TLS) atau SQLite fallback
+│   ├── Dockerfile           # python:3.12-slim, non-root, CA bundle RDS, HEALTHCHECK
 │   ├── requirements.txt
-│   └── tests/test_api.py    # unit test lokal
-├── notification-service/    # service kedua (direncanakan)
+│   └── tests/test_api.py    # unit test (15)
+├── db/
+│   ├── create-app-user.sql  # database + user ticket_app (REQUIRE SSL, least privilege)
+│   └── schema.sql           # tabel tickets
+├── notification-service/    # future work, tidak termasuk deployment final
 ├── scripts/
-│   ├── build-and-run.sh     # build image + jalankan container di EC2
-│   ├── smoke-test.sh        # uji semua endpoint CRUD, tampilkan kode HTTP
+│   ├── lib.sh               # fungsi bersama
+│   ├── build-and-run.sh     # build image + jalankan container
+│   ├── smoke-test.sh        # uji CRUD, tampilkan kode HTTP
 │   ├── push-to-ecr.sh       # login, tag, push ke ECR
-│   └── run-from-ecr.sh      # hapus image lokal, pull dari ECR, jalankan
+│   ├── run-from-ecr.sh      # pull dari ECR dan jalankan
+│   ├── test-persistence.sh  # uji persistensi data
+│   ├── test-recovery.sh     # uji crash dan RDS tidak terjangkau
+│   ├── check-after-reboot.sh# cek layanan setelah reboot EC2
+│   └── test-security.sh     # uji keamanan dan validasi
+├── .github/workflows/test.yml  # CI: unit test
+├── .env.example             # contoh env file (tanpa rahasia)
 └── docs/
-    ├── architecture.png/.svg
+    ├── architecture.png/.svg   # diagram as-built
+    ├── DEPLOYMENT.md           # deployment lengkap langkah demi langkah
     ├── laporan-week12.pdf
-    ├── DEPLOYMENT.md        # deployment plan langkah demi langkah + daftar screenshot
-    └── bukti-aws/           # screenshot bukti AWS
+    ├── bukti-aws/              # bukti Week 12 (B01-B11)
+    └── bukti-final/            # bukti final (F01-F16)
 ```
-
-## Bukti AWS (Week 12)
-
-| # | Bukti |
-|---|---|
-| B01 | [AWS Academy lab session active (us-east-1)](docs/bukti-aws/B01_sesi-lab-aktif.png) |
-| B02 | [ECR private repository ticket-service](docs/bukti-aws/B02_repositori-ecr.png) |
-| B03 | [EC2 instance MonolithicAppServer](docs/bukti-aws/B03_detail-instance-ec2.png) |
-| B04 | [Security group inbound rules (8080 from my IP)](docs/bukti-aws/B04_inbound-security-group.png) |
-| B05 | [Docker build and container running](docs/bukti-aws/B05_build-dan-run-container.png) |
-| B06 | [CRUD smoke test (200, 201, 200, 200, 200, 204, 404)](docs/bukti-aws/B06_uji-crud-smoke-test.png) |
-| B07 | [Swagger UI via public IP](docs/bukti-aws/B07_swagger-ui-ip-publik.png) |
-| B08 | [GET /tickets via public IP](docs/bukti-aws/B08_daftar-tiket-ip-publik.png) |
-| B09 | [Image pushed to ECR (v1, latest)](docs/bukti-aws/B09_push-image-ke-ecr.png) |
-| B10 | [ECR console: image latest, v1](docs/bukti-aws/B10_image-di-konsol-ecr.png) |
-| B11 | [Container redeployed from the ECR image](docs/bukti-aws/B11_redeploy-dari-ecr.png) |
-
-Langkah lengkap beserta screenshot: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
-
-## Menjalankan lokal
-
-```bash
-cd ticket-service
-pip install -r requirements.txt httpx
-python -m unittest discover -s tests -v                       # 5 test
-DB_PATH=./local.db uvicorn app.main:app --port 8080          # lalu ../scripts/smoke-test.sh
-```
-Dengan Docker: `./scripts/build-and-run.sh` dari root repo.
-
-## Deployment plan
-
-Lengkap di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Ringkasnya:
-
-1. **Week 12 (sekarang):** ECR repo → buka port 8080 di security group → pasang Docker di MonolithicAppServer → `git clone` → `build-and-run.sh` → `smoke-test.sh` → `push-to-ecr.sh` → `run-from-ecr.sh`.
-2. **Week 13:** bangun `notification-service`; jalankan kedua container dengan Docker Compose di jaringan internal.
-3. **Week 14:** pindah ke **Amazon ECS** (pull image dari ECR) di belakang Application Load Balancer; data ke Amazon RDS.
-4. **CI/CD:** GitHub Actions build & push image ke ECR pada setiap push ke `main`.
-
-## Biaya & budget
-
-Memakai instance bawaan lab (tanpa instance tambahan); ECR < $0.10/bulan. Lab di-**End** setiap selesai bekerja.
