@@ -181,7 +181,7 @@ Dengan Docker (di EC2, memakai `~/ticket-service.env` bila ada): `./scripts/buil
 
 ## Cleanup
 
-Lakukan setelah penilaian selesai.
+Dilakukan setelah bukti pengujian dan rekaman video selesai (sudah dijalankan pada 10 Desember 2026; langkah 4 yang opsional tidak dilakukan, dan repo ECR dihapus lewat Console).
 
 1. Hapus tiket uji: `curl -X DELETE http://localhost:8080/tickets/<id>` (atau lewat `/docs`).
 2. Hentikan dan hapus container: `docker rm -f ticket-service`
