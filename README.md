@@ -2,7 +2,7 @@
 
 Proyek akhir individu Cloud Computing: REST API pelaporan kerusakan fasilitas kampus (`ticket-service`, FastAPI) yang berjalan di **Docker pada Amazon EC2**, image disimpan di **Amazon ECR**, dan data disimpan di **Amazon RDS for MySQL** (koneksi TLS terverifikasi), di **AWS Academy Learner Lab** (us-east-1).
 
-Video demo: <TODO_VIDEO_URL>
+Video demo: https://youtu.be/C5MyzcYAndg
 
 ## Masalah yang diselesaikan
 
